@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Visual report
+
+- Added `reconstruct --html PATH`: writes a single self-contained visual incident report (no network requests, strict CSP, DOM text rendering only).
+- Added `view [incident.json] -o PATH`: renders an existing incident, or an empty drop-in viewer.
+- The page is a render surface under the Platform Adapter Contract: it embeds the core incident verbatim, adds no findings, uses the visual layout only for `agent-replay.incident.v2`, and lists every field unchanged for other schemas.
+- Added `docs/index.html` live demo (regenerate with `python tools/build_demo.py`; a test fails if it drifts from the core).
+- README opens with a plain-language summary, screenshot and 30-second quickstart.
+
+### Platform foundation
+
+- Added Platform Adapter Contract 1.0: adapters translate/acquire/render but cannot create stronger forensic semantics than the core.
+- Added cross-adapter invariance requirement for future VS Code, GitHub, and other surfaces.
+- Added explicit repository/future-product licensing and ownership boundary without narrowing prior Apache-2.0 grants.
+- Added NOTICE with copyright, trademark, third-party, and AgenTrust interoperability boundaries.
+- Corrected the supported security line from stale 0.5.x to current 0.6.x.
+- Fixed incident-v2 schema drift so the documented `INCOMPLETE` reproducibility state is valid.
+- Added a versioned authoritative-field manifest and executable platform-contract regression gates.
+
+
 ## 0.6.0
 
 APS authority-separation and evidence-boundary hardening.
