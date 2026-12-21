@@ -1,5 +1,31 @@
 # Agent Replay
 
+**Your AI agent did something wrong. Agent Replay finds the exact step where it first went wrong, and shows the proof.**
+
+Other tools give you a timeline of what your agent did. Agent Replay goes further: it compares what *should* have happened with what *did* happen, finds the **first provable divergence**, and traces which later failures it caused, and which ones only happened afterwards without evidence linking them.
+
+![Agent Replay visual report: the agent went wrong at step 2 of 5, policy.read, expected v19 got v17](docs/report.png)
+
+**[See the live demo report →](https://altrudev.github.io/Agent-Replay/)**
+
+### Try it in 30 seconds
+
+```bash
+git clone https://github.com/altrudev/Agent-Replay && cd Agent-Replay
+python -m pip install .
+agent-replay reconstruct examples/refund-750/events.jsonl --html report.html
+```
+
+Open `report.html` in your browser. It's a single file. It makes no network requests and runs no servers, and nothing is uploaded. No dependencies are needed at runtime.
+
+Already have an incident JSON? `agent-replay view incident.json -o report.html`. Want an empty viewer you can drop files onto? `agent-replay view -o viewer.html`.
+
+The report includes the full incident, evidence values included. Use `agent-replay export-share` before sending anything outside your team.
+
+---
+
+## How it works
+
 **Standalone incident reconstruction for AI-agent executions.**
 
 Agent Replay answers a narrow forensic question:
@@ -8,14 +34,148 @@ Agent Replay answers a narrow forensic question:
 
 It is **not** an observability platform, agent runtime, policy engine, or monitoring service.
 
-Current hardening line: **v0.4.3**.
+Current hardening line: **v0.6.0**.
 
 - See [CHANGELOG.md](CHANGELOG.md) for release history.
 - See [SECURITY.md](SECURITY.md) before processing sensitive or untrusted evidence.
+- See [docs/PLATFORM_ADAPTER_CONTRACT.md](docs/PLATFORM_ADAPTER_CONTRACT.md) for the mandatory authority/conformance boundary for VS Code, GitHub, and other platform surfaces.
+- See [docs/LICENSING.md](docs/LICENSING.md) and [NOTICE](NOTICE) for the repository and future-product licensing boundary.
+
+## v0.6 — authority-safe APS interoperability
+
+Agent Replay now accepts APS oracle-safety-check evidence without collapsing claims, authority, policy, and execution into one status.
+
+```bash
+agent-replay reconstruct fixture.json --format aps
+agent-replay reconstruct fixture.json --format aps --json -o aps-incident.json
+agent-replay export-share aps-incident.json -o aps-public-share.json
+```
+
+The APS reconstruction separates:
+
+- adapter validation provenance from the provenance of the supplied input,
+- external APS conformance from Replay's own structural checks,
+- claimed signer identity from independent cryptographic verification,
+- action, receipt, delegation-chain, and policy binding,
+- pre-dispatch permit decisions from post-dispatch execution evidence.
+
+Execution evidence is graded as `NO_EXECUTION_EVIDENCE`, `EXECUTION_EVIDENCE_UNBOUND`, `EXECUTION_EVIDENCE_PARTIALLY_BOUND`, or `EXECUTION_EVIDENCE_BOUND_TO_ACTION`. Agent Replay does not currently claim independent Ed25519/EIP-712 verification.
+
+The optional DDC adapter can map APS reconstruction into an evidence graph with explicit delegation → intent → policy → execution boundaries. Radial findings remain non-authoritative candidate hypotheses.
+
+The release regression suite vendors the exact 13 APS fixtures from `Agent-Authority-Conformance/aps-conformance-suite@6e8b05b202d727ef18e84e100fc31db11f36529f`.
+
+## v0.5 — hardened replay and safer evidence handling
+
+v0.5 keeps the standalone, zero-runtime-dependency core while tightening the places where forensic tools most often become ambiguous or unsafe.
+
+### Easier first use
+
+Input format is now auto-detected from normal file extensions:
+
+```bash
+agent-replay reconstruct examples/refund-750/events.jsonl
+agent-replay reconstruct examples/refund-750/otel.json
+```
+
+`--format jsonl` and `--format otel` remain available when an explicit override is preferable.
+
+Useful operator commands:
+
+```bash
+agent-replay --version
+agent-replay doctor
+agent-replay reconstruct evidence.jsonl --json -o incident.json
+```
+
+Normal errors are concise. Use `--debug` when a traceback is needed.
+
+### Bounded evidence processing
+
+Untrusted or accidentally huge evidence is bounded by default:
+
+```text
+max bytes    32 MiB
+max events   100,000
+max parents  64 per event
+max depth    4,096
+```
+
+The reconstruction command exposes `--max-bytes`, `--max-events`, `--max-parents`, and `--max-depth` when a reviewed workload requires different limits.
+
+### Direct OTLP reconstruction
+
+OTLP input is normalized directly into canonical events and reconstructed in memory. Agent Replay no longer writes a temporary canonical JSONL file and then re-opens it merely to reconstruct an OTLP incident.
+
+Explicit JSONL export remains available when a canonical artifact is actually wanted:
+
+```bash
+agent-replay ingest otel examples/refund-750/otel.json -o canonical.jsonl
+```
+
+### Reproducibility check
+
+A prior machine-readable incident can be replayed against its evidence:
+
+```bash
+agent-replay reproduce incident.json examples/refund-750/events.jsonl
+```
+
+The comparison checks the normalized evidence hash, event count, reconstruction status, first provable divergence, causal-chain signature, and the incident's supplementary evidence scope.
+
+When the original incident includes verified TRACE evidence, replay the same independently supplied TRACE record and trusted key:
+
+```bash
+agent-replay reproduce \
+  incident.json \
+  examples/refund-750/events.jsonl \
+  --trace-record session.trace.json \
+  --trace-key issuer-public.pem
+```
+
+TRACE-aware reproduction re-verifies and compares the TRACE record SHA-256, trusted-key SHA-256, and supplementary evidence-bundle binding. Results are:
+
+```text
+REPRODUCED   same core reconstruction and same evidence scope
+INCOMPLETE   core reproduced but required supplementary TRACE evidence was not replayed
+DRIFTED      core or supplied supplementary evidence differs
+```
+
+Agent Replay therefore does not report plain `REPRODUCED` for a TRACE-backed incident unless that supplementary evidence was actually replayed.
+
+Ordinary reconstruction still reports `reproducibility = NOT_TESTED` until this check is actually run.
+
+### Safer external sharing
+
+Public share exports redact assertion values by default:
+
+```bash
+agent-replay export-share incident.json -o public-share.json
+```
+
+The recipient can still see that an assertion changed and the expected/observed value types without receiving the values themselves. Scalar values require explicit opt-in:
+
+```bash
+agent-replay export-share incident.json --include-values -o reviewed-share.json
+```
+
+Even opted-in exports still pass the fail-closed sensitive-data scan. See [docs/SECURE_SHARING.md](docs/SECURE_SHARING.md).
+
+### DDC Radial provenance
+
+The optional DDC adapter now distinguishes mapping provenance instead of making defaults look equivalent to evidence:
+
+```text
+EXPLICIT   supplied by evidence
+INFERRED   derived from bounded event-kind heuristics
+DEFAULT    adapter fallback
+```
+
+Radial remains non-authoritative. Its candidate findings do not alter Agent Replay's reconstruction.
 
 ## v0.4 — AgenTrust TRACE evidence
 
-Agent Replay can now verify a standalone TRACE v0.2 Trust Record against a caller-supplied trusted issuer key and attach the verified record summary to an incident reconstruction.
+Agent Replay can verify a standalone TRACE v0.2 Trust Record against a caller-supplied trusted issuer key and attach the verified record summary to an incident reconstruction.
 
 Install the optional adapter dependency:
 
@@ -66,16 +226,13 @@ The current adapter verifies the standalone TRACE record's schema/profile, crypt
 
 Those distinctions are preserved in the emitted verification scope rather than inferred.
 
-## v0.3 — OpenTelemetry ingestion
+## OpenTelemetry ingestion
 
 Agent Replay can reconstruct directly from OpenTelemetry OTLP JSON.
 
 ```bash
 python -m pip install -e .
-
-agent-replay reconstruct \
-  examples/refund-750/otel.json \
-  --format otel
+agent-replay reconstruct examples/refund-750/otel.json
 ```
 
 That performs:
@@ -111,10 +268,7 @@ agent-replay reconstruct canonical.jsonl
 Machine-readable output:
 
 ```bash
-agent-replay reconstruct \
-  examples/refund-750/otel.json \
-  --format otel \
-  --json
+agent-replay reconstruct examples/refund-750/otel.json --json
 ```
 
 ## OpenTelemetry evidence convention
@@ -218,7 +372,7 @@ observed=v17
 
 ## Forensic integrity
 
-Agent Replay fails closed on invalid or timezone-less timestamps, duplicate event IDs, unknown or duplicate parents, self-parenting, future-parent edges, and causal cycles.
+Agent Replay fails closed on invalid or timezone-less timestamps, duplicate event IDs, unknown or duplicate parents, self-parenting, future-parent edges, causal cycles, excessive parent fan-in, excessive causal depth, excessive event count, and evidence exceeding the configured byte limit.
 
 Timestamps are normalized to UTC before ordering. Equal-time events are topologically ordered so an evidenced parent cannot be placed after its child. Events without expected-state evidence are labeled `UNASSESSED`, not `VALID`.
 
@@ -229,7 +383,7 @@ input_sha256
 canonical_sha256
 ```
 
-The first hashes the exact evidence bytes supplied by the caller, including the original OTLP JSON when `--format otel` is used. The second hashes the normalized canonical representation. When verified TRACE evidence is attached, the TRACE record and trusted key are individually hashed and a supplementary evidence-bundle hash binds those fingerprints to the incident.
+The first hashes the exact evidence bytes supplied by the caller, including the original OTLP JSON. The second hashes the normalized canonical representation. When verified TRACE evidence is attached, the TRACE record and trusted key are individually hashed and a supplementary evidence-bundle hash binds those fingerprints to the incident.
 
 ## Causality
 
@@ -269,29 +423,10 @@ export DDC_RADIAL_ROOT=/path/to/ddc
 For OTLP input:
 
 ```bash
-agent-replay-ddc review \
-  examples/refund-750/otel.json \
-  --format otel
+agent-replay-ddc review examples/refund-750/otel.json --format otel
 ```
 
-That prints the normal Agent Replay incident followed by a concise DDC Radial appendix:
-
-```text
-DDC RADIAL REVIEW
-Engine: ddc-radial-frequency/1.0
-Engine SHA-256: ...
-Candidates: ...
-
-1. Unsafe retry / duplicate effect
-   Score: ...
-   Subjects:
-     - approval.check (...)
-     - payment.refund (...)
-   Why: ...
-   Falsification: ...
-
-Note: DDC Radial findings are non-authoritative CANDIDATE hypotheses.
-```
+Machine-readable Radial output now also reports aggregate mapping provenance so downstream reviewers can see how much of the graph came from explicit evidence versus inference/defaults.
 
 Full machine-readable combined output:
 
@@ -311,10 +446,7 @@ agent-replay.ddc-review.v1
 You can still run Radial directly over incident JSON:
 
 ```bash
-agent-replay reconstruct \
-  examples/refund-750/otel.json \
-  --format otel \
-  --json \
+agent-replay reconstruct examples/refund-750/otel.json --json \
   | agent-replay-ddc-radial
 ```
 
@@ -324,39 +456,33 @@ Use `--json` on the Radial command for full feature vectors:
 ... | agent-replay-ddc-radial --json
 ```
 
-DDC Radial findings remain:
-
-```text
-authoritative = false
-disposition = CANDIDATE
-```
-
-They are structural fault hypotheses and falsification proposals, not Agent Replay findings, blame assignments, or execution authority.
+DDC Radial findings remain non-authoritative candidate hypotheses. They are structural fault hypotheses and falsification proposals, not Agent Replay findings, blame assignments, or execution authority.
 
 Deleting `adapters/ddc/` leaves Agent Replay fully functional.
 
-## Machine-readable incident contract
-
-Current incident contract:
-
-```text
-agent-replay.incident.v2
-```
-
-Schema:
+## Machine-readable contracts
 
 ```text
 schemas/incident-v2.schema.json
+schemas/aps-authority-reconstruction-v2.schema.json
+schemas/public-share-v1.schema.json
+schemas/public-aps-share-v1.schema.json
+schemas/public-radial-review-v1.schema.json
+schemas/share-bundle-v1.schema.json
 ```
 
-## Development
+The internal incident and externally shareable artifacts have separate schemas intentionally; sanitization is a representation boundary, not a presentation flag.
 
-Standalone core and schema-conformance tests:
+## Development and release assurance
+
+Install development/schema dependencies and run the bounded release suite:
 
 ```bash
 python -m pip install -e '.[dev]'
 pytest -q
 ```
+
+The root pytest configuration collects both the standalone core tests and `adapters/ddc/tests`, so DDC adapter unit contracts are part of the normal release gate. The real TRACE verifier lane remains separate because it requires the optional pinned dependency `agentrust-trace==0.9.0`.
 
 Normal runtime use still requires no third-party core dependencies:
 
@@ -368,16 +494,33 @@ Optional DDC adapter:
 
 ```bash
 python -m pip install -e ./adapters/ddc
-pytest -q adapters/ddc/tests
+```
+
+Before a release, also verify the built core wheel in a fresh virtual environment:
+
+```bash
+python tools/release_smoke.py
+```
+
+That smoke gate builds the wheel through the declared build backend, extracts the wheel into an isolated temporary import target, verifies the packaged console entry point/import path, and exercises `agent-replay --version`, `doctor`, reconstruction, and safe-share export. Install `.[dev]` first so the test environment contains the declared build backend used by the smoke gate.
+
+Benchmark reconstruction on deterministic synthetic chains:
+
+```bash
+python benchmarks/benchmark_reconstruct.py --events 1000 10000 100000
 ```
 
 The DDC checkout referenced by `DDC_RADIAL_ROOT` is executable local code and must be treated as trusted.
 
 No hosted infrastructure or GitHub Actions are required.
 
-## Author
+## Author and provenance
 
-Created by **Valentyn Rukhaylo / Altru.dev**
+Created by **[Valentyn Rukhaylo](https://altru.dev/about) / [Altru.dev](https://altru.dev/)**.
+
+Related assurance practice: [DDC Assurance Lab](https://altru.dev/ddc-assurance-lab) · [ddcal.ca](https://ddcal.ca/). Agent Replay remains standalone; DDC/DDCAL are not runtime dependencies of the core.
+
+See [PROVENANCE.md](PROVENANCE.md), [AUTHORS.md](AUTHORS.md), and [CITATION.cff](CITATION.cff) for canonical attribution and scope.
 
 LinkedIn: https://www.linkedin.com/in/val-rukhaylo-437a1b3b6/
 

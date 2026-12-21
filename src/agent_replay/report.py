@@ -56,7 +56,72 @@ def _append_evidence_gaps(lines: list[str], report: dict[str, Any]) -> None:
             lines.append(f"  effect: {gap['effect']}")
 
 
+
+def _render_aps_text(report: dict[str, Any]) -> str:
+    validation = report.get("adapter_validation", {})
+    provenance = report.get("input_provenance", {})
+    external = report.get("external_conformance", {})
+    identity = report.get("identity", {})
+    authority = report.get("authority", {})
+    policy = report.get("policy", {})
+    binding = report.get("binding", {})
+    execution = report.get("execution", {})
+    boundary = report.get("evidence_boundary", {})
+    lines = [
+        "AGENT REPLAY APS AUTHORITY RECONSTRUCTION",
+        f"Fixture: {external.get('fixture')}",
+        f"Adapter validated against: {validation.get('repository')}@{validation.get('revision')}",
+        f"Input provenance: {provenance.get('provenance_status')}",
+        f"Input SHA-256: {report.get('input_sha256')}",
+        "",
+        "EXTERNAL APS CONFORMANCE",
+        f"Outcome: {external.get('outcome')}",
+        f"Authority status: {external.get('authority_status')}",
+        "",
+        "IDENTITY",
+        f"Claimed actor: {identity.get('claimed_actor')}",
+        f"Intent signer: {identity.get('intent_signer')}",
+        f"Signer assessment: {identity.get('intent_signature_assessment')}",
+        f"Independent authentication: {identity.get('independent_authentication')}",
+        "",
+        "AUTHORITY",
+        f"Root principal: {authority.get('root_principal')}",
+        f"Structural binding: {authority.get('structural_binding')}",
+        f"Independent crypto verification: {authority.get('independent_cryptographic_verification')}",
+        "",
+        "POLICY",
+        f"Issuer: {policy.get('issuer')}",
+        f"Signer: {policy.get('signer')}",
+        f"Signer assessment: {policy.get('signature_assessment')}",
+        f"Verdict: {policy.get('verdict')}",
+        "",
+        "BINDING",
+        f"Status: {binding.get('status')}",
+    ]
+    for name, passed in (binding.get("checks") or {}).items():
+        lines.append(f"- {name}: {_fmt(passed)}")
+    lines.extend([
+        "",
+        "EXECUTION EVIDENCE",
+        f"Status: {execution.get('status')}",
+        f"Bound events: {len(execution.get('bound_events', []))}",
+        f"Partially bound events: {len(execution.get('partially_bound_events', []))}",
+        f"Unbound events: {len(execution.get('unbound_events', []))}",
+        f"Malformed events: {execution.get('malformed_event_count', 0)}",
+        f"Independent authentication: {execution.get('independent_authentication')}",
+        f"External effect proven: {_fmt(execution.get('external_effect_proof'))}",
+        f"Permit is execution: {_fmt(boundary.get('permit_is_execution'))}",
+        "",
+        "EVIDENCE BOUNDARY",
+    ])
+    for claim in boundary.get("claims", []):
+        lines.append(f"- {claim}")
+    return "\n".join(lines)
+
+
 def render_text(report: dict[str, Any]) -> str:
+    if str(report.get("schema", "")).startswith("agent-replay.aps-authority-reconstruction."):
+        return _render_aps_text(report)
     lines: list[str] = []
     first = report.get("first_provable_divergence")
     coverage = report["expectation_coverage"]

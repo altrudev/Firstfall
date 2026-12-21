@@ -1,6 +1,92 @@
 # Changelog
 
+## Unreleased
+
+### Visual report
+
+- Added `reconstruct --html PATH`: writes a single self-contained visual incident report (no network requests, strict CSP, DOM text rendering only).
+- Added `view [incident.json] -o PATH`: renders an existing incident, or an empty drop-in viewer.
+- The page is a render surface under the Platform Adapter Contract: it embeds the core incident verbatim, adds no findings, uses the visual layout only for `agent-replay.incident.v2`, and lists every field unchanged for other schemas.
+- Added `docs/index.html` live demo (regenerate with `python tools/build_demo.py`; a test fails if it drifts from the core).
+- README opens with a plain-language summary, screenshot and 30-second quickstart.
+
+### Platform foundation
+
+- Added Platform Adapter Contract 1.0: adapters translate/acquire/render but cannot create stronger forensic semantics than the core.
+- Added cross-adapter invariance requirement for future VS Code, GitHub, and other surfaces.
+- Added explicit repository/future-product licensing and ownership boundary without narrowing prior Apache-2.0 grants.
+- Added NOTICE with copyright, trademark, third-party, and AgenTrust interoperability boundaries.
+- Corrected the supported security line from stale 0.5.x to current 0.6.x.
+- Fixed incident-v2 schema drift so the documented `INCOMPLETE` reproducibility state is valid.
+- Added a versioned authoritative-field manifest and executable platform-contract regression gates.
+
+
+## 0.6.0
+
+APS authority-separation and evidence-boundary hardening.
+
+### Added
+
+- APS authority reconstruction v2 with separate external conformance, structural binding, independent-verification scope, and graded execution evidence.
+- Exact vendored regression copies of all 13 pinned APS oracle-safety-check fixtures.
+- Public JSON Schemas for APS reconstruction and APS-safe sharing.
+- APS-safe share export with pseudonymized identities and raw receipt/delegation/execution omission.
+- APS → DDC Radial evidence-graph mapping across delegation, intent, policy, and execution boundaries.
+- APS reconstruction and safe-share checks in the clean-wheel release smoke gate.
+
+### Fixed
+
+- Adapter validation revision is no longer presented as provenance of arbitrary APS input.
+- A non-empty `execution_events` list no longer automatically becomes observed execution.
+- APS binding now checks action_ref, receipt prev-link, delegation_ref/leaf binding, and delegation-chain continuity.
+- External APS `expected`/reason fields are preserved as external conformance evidence rather than represented as independent Replay verification.
+- `export-share` now handles APS explicitly instead of silently projecting it through the core incident schema.
+
 All notable changes to Agent Replay are documented here.
+
+## 0.5.1
+
+Assurance-closure patch following the v0.5.0 post-release sweep.
+
+### Fixed
+
+- `agent-replay reproduce` no longer reports plain `REPRODUCED` when the original incident contains TRACE evidence that was not replayed.
+- TRACE-aware reproduction now compares the TRACE record SHA-256, caller-supplied trusted-key SHA-256, and supplementary evidence-bundle binding.
+- Missing supplementary TRACE evidence reports `INCOMPLETE`; mismatched supplementary evidence reports `DRIFTED`.
+- Core and DDC adapter module `__version__` values are aligned with package metadata.
+
+### Assurance
+
+- Root release tests now collect both standalone core tests and `adapters/ddc/tests` so the optional adapter unit contracts are included in the bounded pytest release gate.
+- Added release-metadata consistency tests to prevent module/package/adapter version drift.
+- Added a clean-wheel release smoke harness that builds and installs the core wheel into a fresh virtual environment, then exercises `--version`, `doctor`, reconstruction, and safe-share export.
+- Added package discovery metadata and canonical project URLs.
+- TRACE verifier coverage remains a separate optional-dependency lane pinned to `agentrust-trace==0.9.0`.
+
+Evidence Contract 1.0 input semantics remain unchanged.
+
+## 0.5.0
+
+Security, determinism, usability, and scale hardening without changing the Evidence Contract 1.0 input model.
+
+### Added
+
+- `agent-replay reproduce` for deterministic replay comparison.
+- `agent-replay doctor` for core/TRACE/DDC readiness checks.
+- Input resource limits for bytes, events, parent fan-in, and causal depth.
+- Public JSON Schemas for sanitized incidents, sanitized Radial reviews, and share bundles.
+- Deterministic benchmark harness for 1k/10k/100k-event reconstruction measurements.
+- Explicit provenance accounting for DDC Radial mappings (`EXPLICIT`, `INFERRED`, `DEFAULT`).
+
+### Changed
+
+- OTLP reconstruction now normalizes directly in memory instead of writing and re-reading a temporary JSONL file.
+- Divergent ancestry is computed once in topological order instead of traversing the graph independently for every divergence.
+- CLI input format defaults to auto-detection and supports output files, controlled error messages, `--debug`, and `--version`.
+- Incident schema now formally covers evidence gaps, evidence completeness, scoped TRACE evidence, and reproducibility states.
+- Public share bundles redact assertion values by default; scalar values require explicit `--include-values` opt-in and still pass the fail-closed sensitive-data scan.
+- DDC Radial defaults and naming-based dimension heuristics are exposed as provenance rather than silently appearing equivalent to supplied evidence.
+- Isolated test runners explicitly add the repository `src/` layout, improving reproducibility under bounded DSR execution.
 
 ## 0.4.3
 

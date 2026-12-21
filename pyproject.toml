@@ -1,20 +1,32 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-replay"
-version = "0.4.3"
+version = "0.6.0"
 description = "Standalone incident reconstruction for AI agents"
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "Apache-2.0"}
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 authors = [{name = "Valentyn Rukhaylo"}]
+keywords = ["ai-agents", "incident-response", "forensics", "opentelemetry", "provenance"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/altrudev/Agent-Replay"
+Repository = "https://github.com/altrudev/Agent-Replay"
+Issues = "https://github.com/altrudev/Agent-Replay/issues"
+Changelog = "https://github.com/altrudev/Agent-Replay/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 trace = ["agentrust-trace==0.9.0"]
-dev = ["pytest>=8,<10", "jsonschema>=4.23,<5"]
+dev = ["pytest>=8,<10", "jsonschema>=4.23,<5", "setuptools>=77"]
 
 [project.scripts]
 agent-replay = "agent_replay.cli:main"
@@ -23,4 +35,4 @@ agent-replay = "agent_replay.cli:main"
 where = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "adapters/ddc/tests"]
